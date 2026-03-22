@@ -1,0 +1,237 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+
+// 鬼のアイコンコンポーネント (SVG)
+const OniIcon = ({ color, expression, size }) => {
+  const baseColor = color === 'red' ? '#EF4444' : '#3B82F6';
+  const hornColor = '#F59E0B'; // 黄色のツノ
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      className={`transition-transform duration-300 ${expression === 'surprised' ? 'scale-110' : 'scale-100'}`}
+      style={{ filter: 'drop-shadow(2px 4px 6px rgba(0,0,0,0.3))' }}
+    >
+      {/* 髪の毛 (アフロヘア風) */}
+      <path d="M20,30 Q10,20 20,10 T40,5 T60,5 T80,10 T90,30" fill="#1F2937" stroke="#1F2937" strokeWidth="5" />
+      
+      {/* 顔の輪郭 */}
+      <circle cx="50" cy="55" r="35" fill={baseColor} />
+
+      {/* ツノ (2本) */}
+      <path d="M35,25 L40,5 L45,25 Z" fill={hornColor} stroke="#78350F" strokeWidth="1" />
+      <path d="M55,25 L60,5 L65,25 Z" fill={hornColor} stroke="#78350F" strokeWidth="1" />
+
+      {/* 目 */}
+      {expression === 'surprised' ? (
+        <>
+          <circle cx="35" cy="50" r="5" fill="white" />
+          <circle cx="35" cy="50" r="2" fill="black" />
+          <circle cx="65" cy="50" r="5" fill="white" />
+          <circle cx="65" cy="50" r="2" fill="black" />
+          {/* びっくり線 */}
+          <path d="M20,40 L10,35 M80,40 L90,35" stroke="black" strokeWidth="2" />
+        </>
+      ) : (
+        <>
+          <circle cx="35" cy="50" r="3" fill="black" />
+          <circle cx="65" cy="50" r="3" fill="black" />
+          {/* 眉毛 (太く) */}
+          <path d="M25,40 Q35,45 40,40" stroke="black" strokeWidth="3" fill="none" />
+          <path d="M60,40 Q65,45 75,40" stroke="black" strokeWidth="3" fill="none" />
+        </>
+      )}
+
+      {/* 口 (キバ付き) */}
+      {expression === 'surprised' ? (
+        <ellipse cx="50" cy="70" rx="6" ry="8" fill="black" />
+      ) : (
+        <path d="M35,65 Q50,75 65,65" stroke="black" strokeWidth="2" fill="none" />
+      )}
+      
+      {/* キバ (通常時のみ) */}
+      {expression !== 'surprised' && (
+        <>
+          <path d="M38,67 L40,75 L42,67 Z" fill="white" />
+          <path d="M58,67 L60,75 L62,67 Z" fill="white" />
+        </>
+      )}
+    </svg>
+  );
+};
+
+// 豆のコンポーネント
+const Bean = ({ x, y }) => (
+  <div 
+    className="absolute pointer-events-none animate-ping"
+    style={{ left: x, top: y, width: 20, height: 20 }}
+  >
+    <div className="w-4 h-4 bg-yellow-200 rounded-full opacity-75 border border-yellow-600"></div>
+  </div>
+);
+
+export default function App() {
+  const containerRef = useRef(null);
+  const [onis, setOnis] = useState([]);
+  const [beans, setBeans] = useState([]);
+  const requestRef = useRef();
+
+  // 鬼の初期設定
+  useEffect(() => {
+    const initOnis = () => {
+      const colors = ['red', 'blue', 'red', 'blue', 'red'];
+      return colors.map((color, i) => ({
+        id: i,
+        x: Math.random() * (window.innerWidth - 100),
+        y: Math.random() * (window.innerHeight - 100),
+        vx: (Math.random() - 0.5) * 1.5, // ゆっくりした速度
+        vy: (Math.random() - 0.5) * 1.5,
+        size: 80 + Math.random() * 40, // サイズのばらつき
+        color: color,
+        expression: 'normal',
+        rotation: 0,
+        rotationSpeed: (Math.random() - 0.5) * 0.5,
+      }));
+    };
+    setOnis(initOnis());
+  }, []);
+
+  // アニメーションループ
+  const animate = useCallback(() => {
+    if (!containerRef.current) return;
+    
+    const { clientWidth, clientHeight } = containerRef.current;
+
+    setOnis(prevOnis => prevOnis.map(oni => {
+      let { x, y, vx, vy, rotation, rotationSpeed, expression } = oni;
+
+      // 移動
+      x += vx;
+      y += vy;
+      rotation += rotationSpeed;
+
+      // 壁でのバウンド処理
+      if (x <= 0 || x + oni.size >= clientWidth) {
+        vx *= -1;
+        x = x <= 0 ? 0 : clientWidth - oni.size;
+      }
+      if (y <= 0 || y + oni.size >= clientHeight) {
+        vy *= -1;
+        y = y <= 0 ? 0 : clientHeight - oni.size;
+      }
+
+      // びっくり状態からの復帰（確率で徐々に戻る）
+      let newExpression = expression;
+      let newVx = vx;
+      let newVy = vy;
+
+      if (expression === 'surprised') {
+        // 減速処理 (びっくりして走った後、徐々に落ち着く)
+        newVx *= 0.98;
+        newVy *= 0.98;
+
+        // 速度が十分落ちたら通常に戻る
+        if (Math.abs(newVx) < 1 && Math.abs(newVy) < 1) {
+             if (Math.random() < 0.05) {
+                 newExpression = 'normal';
+                 // 通常速度に戻す
+                 newVx = (Math.random() - 0.5) * 1.5;
+                 newVy = (Math.random() - 0.5) * 1.5;
+             }
+        }
+      }
+
+      return { ...oni, x, y, vx: newVx, vy: newVy, rotation, expression: newExpression };
+    }));
+
+    requestRef.current = requestAnimationFrame(animate);
+  }, []);
+
+  useEffect(() => {
+    requestRef.current = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(requestRef.current);
+  }, [animate]);
+
+  // 鬼をクリックした時の処理（豆まき）
+  const handleOniClick = (id, e) => {
+    e.stopPropagation(); // 背景クリックイベントへの伝播を防ぐ
+
+    // 豆エフェクトの追加
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left + rect.width / 2; // 親コンテナ基準ではないが、簡易的な表示のため
+    
+    // 正確な座標取得のため、親コンテナ基準のマウス位置を使用
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const beanX = e.clientX - containerRect.left;
+    const beanY = e.clientY - containerRect.top;
+
+    const newBean = { id: Date.now(), x: beanX, y: beanY };
+    setBeans(prev => [...prev, newBean]);
+
+    // 豆エフェクトを1秒後に消す
+    setTimeout(() => {
+      setBeans(prev => prev.filter(b => b.id !== newBean.id));
+    }, 500);
+
+    // 鬼の反応
+    setOnis(prev => prev.map(oni => {
+      if (oni.id === id) {
+        // びっくりして逆方向に加速して逃げる
+        return {
+          ...oni,
+          expression: 'surprised',
+          vx: -oni.vx * 4, // 逆方向に加速
+          vy: -oni.vy * 4
+        };
+      }
+      return oni;
+    }));
+  };
+
+  return (
+    <div 
+      ref={containerRef}
+      className="w-full h-screen bg-orange-50 relative overflow-hidden font-sans select-none touch-none"
+      style={{
+        backgroundImage: 'radial-gradient(#fed7aa 2px, transparent 2px)',
+        backgroundSize: '30px 30px'
+      }}
+    >
+      {/* 背景の装飾 */}
+      <div className="absolute top-4 left-4 z-0 pointer-events-none opacity-50">
+        <h1 className="text-4xl font-bold text-orange-800 writing-vertical-rl">
+          節分
+        </h1>
+      </div>
+      
+      <div className="absolute bottom-4 right-4 z-0 pointer-events-none opacity-60">
+        <p className="text-xl text-orange-900 font-bold">鬼は外、福は内</p>
+        <p className="text-sm text-orange-800">鬼をタップして豆を投げよう</p>
+      </div>
+
+      {/* 鬼たち */}
+      {onis.map(oni => (
+        <div
+          key={oni.id}
+          className="absolute cursor-pointer hover:brightness-110 transition-filter"
+          style={{
+            transform: `translate(${oni.x}px, ${oni.y}px) rotate(${oni.rotation}deg)`,
+            width: oni.size,
+            height: oni.size,
+            willChange: 'transform',
+          }}
+          onMouseDown={(e) => handleOniClick(oni.id, e)}
+          onTouchStart={(e) => handleOniClick(oni.id, e.touches[0])}
+        >
+          <OniIcon color={oni.color} expression={oni.expression} size={oni.size} />
+        </div>
+      ))}
+
+      {/* 豆エフェクト */}
+      {beans.map(bean => (
+        <Bean key={bean.id} x={bean.x} y={bean.y} />
+      ))}
+    </div>
+  );
+}
